@@ -1,0 +1,2023 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>حلبة الفوضى — 4-Player Autonomous Arena Brawler (Lagash AI)</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: rgba(15, 23, 42, 0.92);
+      --border: rgba(148, 163, 184, 0.24);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --red: #ef4444;
+      --blue: #3b82f6;
+      --green: #22c55e;
+      --yellow: #eab308;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #111827 0%, #050811 100%);
+      color: var(--text);
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Top Stream HUD */
+    #hud {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 20;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    body.clean-mode #hud {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-16px);
+    }
+
+    .scoreboard {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      pointer-events: auto;
+    }
+
+    .player-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 7px 11px;
+      min-width: 132px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+    }
+
+    .player-card.ko {
+      opacity: 0.5;
+      filter: grayscale(0.7);
+    }
+
+    .pc-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+
+    .pc-name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      box-shadow: 0 0 8px currentColor;
+    }
+
+    .pc-score {
+      background: rgba(255, 255, 255, 0.08);
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 12px;
+      color: #fde047;
+    }
+
+    .hp-track {
+      width: 100%;
+      height: 7px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .hp-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.12s linear;
+    }
+
+    /* Center Match & Arena Pill */
+    .center-hud {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px 16px;
+      text-align: center;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+      pointer-events: auto;
+      min-width: 210px;
+    }
+
+    .match-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .round-timer {
+      color: #38bdf8;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .arena-row {
+      margin-top: 3px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .chaos-badge {
+      display: none;
+      margin-top: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 999px;
+      padding: 2px 8px;
+    }
+
+    .chaos-badge.active {
+      display: inline-block;
+    }
+
+    /* Top-right Controls */
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .icon-btn {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      font-size: 18px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.15s, background 0.15s, border-color 0.15s;
+    }
+
+    .icon-btn:hover {
+      background: rgba(30, 41, 59, 0.98);
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    /* Floating Eye button in Clean Stream Mode */
+    #cleanExitBtn {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 40;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      background: rgba(15, 23, 42, 0.55);
+    }
+
+    body.clean-mode #cleanExitBtn {
+      opacity: 0.22;
+      pointer-events: auto;
+    }
+
+    body.clean-mode #cleanExitBtn:hover {
+      opacity: 1;
+    }
+
+    /* Canvas Container */
+    #arenaWrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+    }
+
+    canvas {
+      display: block;
+      border-radius: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      max-width: 100%;
+      max-height: 100%;
+    }
+
+    /* Round Banner */
+    #roundBanner {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.9);
+      background: rgba(15, 23, 42, 0.94);
+      border: 2px solid #38bdf8;
+      border-radius: 18px;
+      padding: 18px 34px;
+      text-align: center;
+      z-index: 30;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    }
+
+    #roundBanner.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    #bannerTitle {
+      font-size: 26px;
+      font-weight: 900;
+      color: #fde047;
+      margin-bottom: 4px;
+    }
+
+    #bannerSub {
+      font-size: 15px;
+      color: #e2e8f0;
+    }
+
+    /* Settings Modal */
+    #settingsModal {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 60;
+      padding: 16px;
+    }
+
+    #settingsModal.open {
+      display: flex;
+    }
+
+    .modal-card {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 18px;
+      width: 100%;
+      max-width: 580px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 22px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #1e293b;
+    }
+
+    .modal-header h2 {
+      margin: 0;
+      font-size: 18px;
+      color: #38bdf8;
+    }
+
+    .section {
+      margin-bottom: 16px;
+      padding: 14px;
+      background: rgba(30, 41, 59, 0.45);
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+    }
+
+    .section h3 {
+      margin: 0 0 10px 0;
+      font-size: 14px;
+      color: #e2e8f0;
+    }
+
+    .field {
+      margin-bottom: 10px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .field input,
+    .field select {
+      width: 100%;
+      padding: 9px 11px;
+      background: #020617;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      color: #f8fafc;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .field input:focus,
+    .field select:focus {
+      border-color: #38bdf8;
+    }
+
+    .names-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #020617;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 9px 12px;
+      margin-bottom: 10px;
+      font-size: 13px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .btn:hover {
+      background: #1d4ed8;
+    }
+
+    .btn-secondary {
+      background: #334155;
+    }
+
+    .btn-secondary:hover {
+      background: #475569;
+    }
+
+    .btn-warn {
+      background: #d97706;
+    }
+
+    .btn-warn:hover {
+      background: #b45309;
+    }
+
+    .btn-active {
+      background: #16a34a;
+    }
+
+    .btn-active:hover {
+      background: #15803d;
+    }
+
+    .status-text {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 18px;
+    }
+
+    .status-text.ok {
+      color: #4ade80;
+    }
+
+    .status-text.err {
+      color: #f87171;
+    }
+
+    @media (max-width: 820px) {
+      #hud {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .scoreboard {
+        justify-content: center;
+      }
+      .player-card {
+        min-width: 110px;
+        flex: 1 1 44%;
+      }
+      .controls {
+        justify-content: flex-end;
+      }
+      .names-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <button id="cleanExitBtn" class="icon-btn" title="إظهار الواجهة (Clean Mode)">👁️</button>
+
+    <div id="hud">
+      <div class="scoreboard" id="scoreboard"></div>
+
+      <div class="center-hud">
+        <div class="match-row">
+          <span id="roundLabel">الجولة 1</span>
+          <span>•</span>
+          <span class="round-timer" id="roundTimer">00:45</span>
+        </div>
+        <div class="arena-row">
+          <span id="arenaName">حلبة المصارعة</span>
+          <span>•</span>
+          <span id="arenaTimer">15:00</span>
+        </div>
+        <div id="chaosBadge" class="chaos-badge">⚡ حدث فوضوي</div>
+      </div>
+
+      <div class="controls">
+        <button id="soundToggleBtn" class="icon-btn" title="تشغيل / كتم الصوت">🔊</button>
+        <button id="settingsBtn" class="icon-btn" title="الإعدادات">⚙️</button>
+        <button id="cleanModeBtn" class="icon-btn" title="وضع البث النظيف">👁️</button>
+      </div>
+    </div>
+
+    <div id="arenaWrap">
+      <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <div id="roundBanner">
+      <div id="bannerTitle">الجولة 1</div>
+      <div id="bannerSub">استعدوا للقتال!</div>
+    </div>
+
+    <div id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="settingsTitle">⚙️ إعدادات البث و Lagash AI</h2>
+          <button id="closeSettingsBtn" class="btn btn-secondary">إغلاق ✕</button>
+        </div>
+
+        <div class="section">
+          <h3>🤖 ربط Lagash AI (تحشيش عراقي تلقائي)</h3>
+          <div class="field">
+            <label for="apiKeyInput">مفتاح API (يحفظ محلياً في المتصفح)</label>
+            <input type="password" id="apiKeyInput" placeholder="sk-..." autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="modelSelect">الموديل (Model)</label>
+            <select id="modelSelect">
+              <option value="iraqi">iraqi (الافتراضي)</option>
+              <option value="lagash-fast">lagash-fast</option>
+              <option value="lagash-network">lagash-network</option>
+              <option value="lagash-vision">lagash-vision</option>
+            </select>
+          </div>
+          <div class="toggle-row">
+            <span>🔒 وضع AI فقط (إيقاف التعليقات المحلية)</span>
+            <button id="aiOnlyToggleBtn" class="btn btn-secondary">معطل</button>
+          </div>
+          <div class="btn-row">
+            <button id="saveApiBtn" class="btn">حفظ الإعدادات</button>
+            <button id="testApiBtn" class="btn btn-secondary">Test Lagash AI Connection</button>
+          </div>
+          <div id="apiStatus" class="status-text"></div>
+        </div>
+
+        <div class="section">
+          <h3>👥 أسماء المقاتلين (تعديل حسب طلب المتابعين)</h3>
+          <div class="names-grid">
+            <div class="field">
+              <label for="nameInput0">🔴 المقاتل الأحمر</label>
+              <input type="text" id="nameInput0" maxlength="18" />
+            </div>
+            <div class="field">
+              <label for="nameInput1">🔵 المقاتل الأزرق</label>
+              <input type="text" id="nameInput1" maxlength="18" />
+            </div>
+            <div class="field">
+              <label for="nameInput2">🟢 المقاتل الأخضر</label>
+              <input type="text" id="nameInput2" maxlength="18" />
+            </div>
+            <div class="field">
+              <label for="nameInput3">🟡 المقاتل الأصفر</label>
+              <input type="text" id="nameInput3" maxlength="18" />
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="saveNamesBtn" class="btn">حفظ الأسماء ✅</button>
+            <button id="resetNamesBtn" class="btn btn-secondary">إرجاع الأسماء الافتراضية</button>
+          </div>
+          <div id="namesStatus" class="status-text"></div>
+        </div>
+
+        <div class="section">
+          <h3>🏟️ الحلبات والأحداث الفوضوية</h3>
+          <div class="btn-row" style="margin-bottom: 8px;">
+            <button id="nextArenaBtn" class="btn">تبديل الحلبة الآن ⏭️</button>
+            <button id="triggerChaosBtn" class="btn btn-warn">تفعيل حدث فوضوي ⚡</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-secondary arena-pick" data-arena="0">1. المصارعة</button>
+            <button class="btn btn-secondary arena-pick" data-arena="1">2. البركان</button>
+            <button class="btn btn-secondary arena-pick" data-arena="2">3. الجليد</button>
+            <button class="btn btn-secondary arena-pick" data-arena="3">4. الواحة</button>
+          </div>
+        </div>
+
+        <div class="section">
+          <h3>🔊 المؤثرات الصوتية (Web Audio API)</h3>
+          <div class="btn-row" style="margin-bottom: 10px;">
+            <button id="modalSoundToggleBtn" class="btn">الصوت: مفعل 🔊</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-secondary sfx-test" data-sfx="bonk">BONK</button>
+            <button class="btn btn-secondary sfx-test" data-sfx="boing">Boing</button>
+            <button class="btn btn-secondary sfx-test" data-sfx="trombone">Sad Trombone</button>
+            <button class="btn btn-secondary sfx-test" data-sfx="airhorn">MLG Airhorn</button>
+            <button class="btn btn-secondary sfx-test" data-sfx="vine">Vine Boom</button>
+            <button class="btn btn-secondary sfx-test" data-sfx="slip">Cartoon Slip</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const LAGASH_URL = "https://api.lagash.ai/v1/chat/completions";
+      const ARENA_DURATION = 15 * 60;
+      const ROUND_DURATION = 45;
+      const WORLD_W = 960;
+      const WORLD_H = 600;
+      const ARENA_MARGIN = 54;
+
+      const storage = {
+        get(key, fallback = "") {
+          try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+        },
+        set(key, val) {
+          try { localStorage.setItem(key, val); } catch {}
+        }
+      };
+
+      const DEFAULT_NAMES = ["أبو شهاب", "علاوي", "سجاد", "كرار"];
+      let savedNames = DEFAULT_NAMES.slice();
+      try {
+        const parsed = JSON.parse(storage.get("brawler_names", "[]"));
+        if (Array.isArray(parsed) && parsed.length === 4) {
+          savedNames = parsed.map((n, i) => (String(n || "").trim() || DEFAULT_NAMES[i]));
+        }
+      } catch {}
+
+      const state = {
+        round: 1,
+        roundTimer: ROUND_DURATION,
+        arenaIndex: 0,
+        arenaTimer: ARENA_DURATION,
+        phase: "fighting",
+        phaseTimer: 0,
+        soundEnabled: storage.get("brawler_sound", "1") !== "0",
+        apiKey: storage.get("lagash_api_key", ""),
+        model: storage.get("lagash_model", "iraqi"),
+        aiOnly: storage.get("lagash_ai_only", "0") === "1",
+        cleanMode: false,
+        screenShake: 0,
+        chaosEvent: null,
+        chaosTimer: 0,
+        aiBusy: false,
+        ambientAiTimer: 5.5,
+        lastTime: 0
+      };
+
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+        }
+        ensureCtx() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        }
+        play(name) {
+          if (!state.soundEnabled) return;
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+
+          if (name === "bonk") {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(340, now);
+            osc.frequency.exponentialRampToValueAtTime(115, now + 0.14);
+            gain.gain.setValueAtTime(0.55, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.19);
+
+            const ping = ctx.createOscillator();
+            const pGain = ctx.createGain();
+            ping.type = "sine";
+            ping.frequency.setValueAtTime(620, now);
+            ping.frequency.exponentialRampToValueAtTime(280, now + 0.09);
+            pGain.gain.setValueAtTime(0.28, now);
+            pGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+            ping.connect(pGain).connect(ctx.destination);
+            ping.start(now);
+            ping.stop(now + 0.11);
+          } else if (name === "boing") {
+            const osc = ctx.createOscillator();
+            const lfo = ctx.createOscillator();
+            const lfoGain = ctx.createGain();
+            const gain = ctx.createGain();
+
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(160, now);
+            osc.frequency.exponentialRampToValueAtTime(520, now + 0.28);
+
+            lfo.frequency.setValueAtTime(24, now);
+            lfoGain.gain.setValueAtTime(35, now);
+            lfo.connect(lfoGain).connect(osc.frequency);
+
+            gain.gain.setValueAtTime(0.32, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+
+            osc.connect(gain).connect(ctx.destination);
+            lfo.start(now);
+            osc.start(now);
+            lfo.stop(now + 0.35);
+            osc.stop(now + 0.35);
+          } else if (name === "trombone") {
+            const notes = [233.08, 220.0, 207.65, 196.0];
+            const times = [0, 0.28, 0.56, 0.85];
+            const durs = [0.25, 0.25, 0.25, 0.65];
+            notes.forEach((freq, i) => {
+              const osc = ctx.createOscillator();
+              const filter = ctx.createBiquadFilter();
+              const gain = ctx.createGain();
+              const t = now + times[i];
+              osc.type = "sawtooth";
+              osc.frequency.setValueAtTime(freq, t);
+              if (i === 3) {
+                osc.frequency.linearRampToValueAtTime(freq * 0.9, t + durs[i]);
+              }
+              filter.type = "lowpass";
+              filter.frequency.setValueAtTime(950, t);
+              gain.gain.setValueAtTime(0.001, t);
+              gain.gain.linearRampToValueAtTime(0.22, t + 0.03);
+              gain.gain.exponentialRampToValueAtTime(0.001, t + durs[i]);
+              osc.connect(filter).connect(gain).connect(ctx.destination);
+              osc.start(t);
+              osc.stop(t + durs[i] + 0.02);
+            });
+          } else if (name === "airhorn") {
+            const bursts = [0, 0.14, 0.28];
+            const lens = [0.1, 0.1, 0.48];
+            bursts.forEach((offset, idx) => {
+              const t = now + offset;
+              [349.23, 440, 523.25].forEach((f, j) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = "sawtooth";
+                osc.frequency.setValueAtTime(f * (j === 1 ? 1.006 : 1), t);
+                gain.gain.setValueAtTime(0.11, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + lens[idx]);
+                osc.connect(gain).connect(ctx.destination);
+                osc.start(t);
+                osc.stop(t + lens[idx] + 0.02);
+              });
+            });
+          } else if (name === "vine") {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(125, now);
+            osc.frequency.exponentialRampToValueAtTime(34, now + 0.55);
+            gain.gain.setValueAtTime(0.75, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.75);
+          } else if (name === "slip") {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(420, now);
+            osc.frequency.exponentialRampToValueAtTime(1250, now + 0.11);
+            osc.frequency.exponentialRampToValueAtTime(290, now + 0.26);
+            gain.gain.setValueAtTime(0.24, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.3);
+          }
+        }
+      }
+
+      const sfx = new SoundEngine();
+      window.addEventListener("pointerdown", () => sfx.ensureCtx(), { once: true });
+      window.addEventListener("keydown", () => sfx.ensureCtx(), { once: true });
+
+      const FALLBACK_TAUNTS = [
+        "وين رايح ولك؟ تعال أخذ لك بونك!",
+        "يا معود هذا يطير مو يضرب!",
+        "خرب يومك شلون زلگة!",
+        "اليوم أني بطل الحلبة غصباً عالكل!",
+        "دير بالك لا توگع، ترى القاع مو أمان!",
+        "شنو هاي الضربة؟ جابتني للنجف!",
+        "والله إلا أطيرك خارج الكوكب!",
+        "عمي شبيكم كلكم عليّ؟",
+        "ها حبيبي، خلص شحنك؟",
+        "بوكس واحد ويسوي ريستارت!",
+        "لا تتحارش ويه الأسد ولك!",
+        "يا ستار، هذا شارب ريدبول قبل الجولة!"
+      ];
+
+      const FALLBACK_CHAOS = [
+        { type: "speed", label: "⚡ سرعة خارقة للكل!" },
+        { type: "bouncy", label: "🦘 قفزات مجنونة!" },
+        { type: "heavy", label: "💥 ضربات مضاعفة!" },
+        { type: "slippery", label: "🧊 أرضية زلقة!" }
+      ];
+
+      const recentAiLines = [];
+
+      function randomFallbackTaunt() {
+        return FALLBACK_TAUNTS[Math.floor(Math.random() * FALLBACK_TAUNTS.length)];
+      }
+
+      async function fetchLagashLine(contextPrompt, targetFighter = null) {
+        if (!state.apiKey) {
+          if (!state.aiOnly && targetFighter) targetFighter.say(randomFallbackTaunt());
+          return { ok: false, text: null, error: "لا يوجد مفتاح API" };
+        }
+        if (state.aiBusy) {
+          return { ok: false, text: null, error: "جاري طلب سابق" };
+        }
+
+        state.aiBusy = true;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 7000);
+        const avoidHint = recentAiLines.length
+          ? ` لا تكرر هذه الجمل: ${recentAiLines.slice(-5).join(" | ")}.`
+          : "";
+        const styleHints = ["تحشيش سريع", "تحدي مضحك", "سخرية لطيفة", "كوميديا عراقية", "تفاخر مضحك"];
+        const randomStyle = styleHints[Math.floor(Math.random() * styleHints.length)];
+
+        try {
+          const res = await fetch(LAGASH_URL, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${state.apiKey}`
+            },
+            body: JSON.stringify({
+              model: state.model || "iraqi",
+              messages: [
+                {
+                  role: "system",
+                  content: `أنت مقاتل كوميدي عراقي داخل لعبة قتال حلبة. اكتب جملة واحدة جديدة ومضحكة جداً باللهجة العراقية (${randomStyle}) بين 3 و9 كلمات فقط بدون علامات تنصيص أو إيموجي مبالغ.${avoidHint}`
+                },
+                { role: "user", content: `${contextPrompt} (رقم عشوائي للتنويع: ${Math.floor(Math.random() * 9999)})` }
+              ],
+              max_tokens: 120,
+              temperature: 1.0
+            }),
+            signal: controller.signal
+          });
+          clearTimeout(timeout);
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const data = await res.json();
+          const raw = data?.choices?.[0]?.message?.content || "";
+          const line = raw.replace(/["'«»]/g, "").trim();
+          if (line) {
+            recentAiLines.push(line);
+            if (recentAiLines.length > 12) recentAiLines.shift();
+            if (targetFighter) targetFighter.say(line.slice(0, 74));
+            return { ok: true, text: line, error: null };
+          }
+          throw new Error("رد فارغ من الخادم");
+        } catch (err) {
+          if (!state.aiOnly && targetFighter) {
+            targetFighter.say(randomFallbackTaunt());
+          }
+          return { ok: false, text: null, error: err.message || "خطأ اتصال" };
+        } finally {
+          clearTimeout(timeout);
+          state.aiBusy = false;
+        }
+      }
+
+      const ARENAS = [
+        { id: "wrestling", name: "حلبة المصارعة", friction: 0.86, hazard: "ropes", pillars: [] },
+        { id: "volcano", name: "جزيرة البركان", friction: 0.85, hazard: "lava", pillars: [] },
+        { id: "ice", name: "حلبة الجليد", friction: 0.955, hazard: "ice", pillars: [] },
+        {
+          id: "desert",
+          name: "واحة الصحراء",
+          friction: 0.84,
+          hazard: "sand",
+          pillars: [
+            { x: 300, y: 210, r: 28 },
+            { x: 660, y: 210, r: 28 },
+            { x: 300, y: 390, r: 28 },
+            { x: 660, y: 390, r: 28 }
+          ]
+        }
+      ];
+
+      const shockwaves = [];
+      const particles = [];
+      const floatingEmojis = [];
+      const confetti = [];
+
+      function spawnShockwave(x, y, color, maxR = 95) {
+        if (shockwaves.length > 24) shockwaves.shift();
+        shockwaves.push({ x, y, r: 12, maxR, color, alpha: 0.85 });
+      }
+
+      function spawnHitParticles(x, y, color, count = 10) {
+        for (let i = 0; i < count; i++) {
+          if (particles.length > 120) particles.shift();
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 2 + Math.random() * 5;
+          particles.push({
+            x, y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            r: 3 + Math.random() * 4,
+            color,
+            life: 0.35 + Math.random() * 0.25
+          });
+        }
+      }
+
+      function spawnEmoji(fighter, emoji) {
+        if (floatingEmojis.length > 20) floatingEmojis.shift();
+        floatingEmojis.push({
+          fighter,
+          x: fighter.x,
+          y: fighter.y - 36,
+          emoji,
+          vy: -36,
+          life: 1.25
+        });
+      }
+
+      function spawnConfetti(x, y) {
+        const colors = ["#ef4444", "#3b82f6", "#22c55e", "#eab308", "#ec4899", "#38bdf8"];
+        for (let i = 0; i < 60; i++) {
+          if (confetti.length > 140) confetti.shift();
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 2.5 + Math.random() * 7;
+          confetti.push({
+            x, y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 2,
+            w: 6 + Math.random() * 6,
+            h: 4 + Math.random() * 4,
+            rot: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 0.3,
+            color: colors[i % colors.length],
+            life: 2.2 + Math.random() * 1.1
+          });
+        }
+      }
+
+      const FIGHTER_PROFILES = [
+        { id: 0, name: savedNames[0], color: "#ef4444", dark: "#991b1b", hair: "#1e1b18", style: "headband", spawn: [220, 170] },
+        { id: 1, name: savedNames[1], color: "#3b82f6", dark: "#1e40af", hair: "#f59e0b", style: "spiky",    spawn: [740, 170] },
+        { id: 2, name: savedNames[2], color: "#22c55e", dark: "#166534", hair: "#27272a", style: "mohawk",   spawn: [220, 430] },
+        { id: 3, name: savedNames[3], color: "#eab308", dark: "#a16207", hair: "#451a03", style: "curly",    spawn: [740, 430] }
+      ];
+
+      class Fighter {
+        constructor(profile) {
+          this.id = profile.id;
+          this.name = profile.name;
+          this.color = profile.color;
+          this.dark = profile.dark;
+          this.hair = profile.hair;
+          this.style = profile.style;
+          this.spawn = profile.spawn;
+          this.wins = 0;
+          this.resetForRound();
+        }
+
+        resetForRound() {
+          this.x = this.spawn[0] + (Math.random() - 0.5) * 30;
+          this.y = this.spawn[1] + (Math.random() - 0.5) * 30;
+          this.vx = 0;
+          this.vy = 0;
+          this.z = 0;
+          this.vz = 0;
+          this.radius = 22;
+          this.hp = 100;
+          this.maxHp = 100;
+          this.alive = true;
+          this.angle = Math.random() * Math.PI * 2;
+          this.walkPhase = Math.random() * Math.PI * 2;
+          this.action = "pursue";
+          this.decisionTimer = 0.3 + Math.random() * 0.7;
+          this.attackTimer = 0;
+          this.attackType = "light";
+          this.attackCooldown = 0;
+          this.hitFlash = 0;
+          this.targetId = null;
+          this.strafeDir = Math.random() < 0.5 ? 1 : -1;
+          this.speech = "";
+          this.speechTimer = 0;
+          this.stuckCheckTimer = 0.8;
+          this.lastCheckX = this.x;
+          this.lastCheckY = this.y;
+          this.koSpin = 0;
+        }
+
+        say(text) {
+          this.speech = text;
+          this.speechTimer = 4.8;
+        }
+
+        pickNewDecision(fighters) {
+          this.decisionTimer = 0.3 + Math.random() * 0.9;
+          const enemies = fighters.filter(f => f.alive && f.id !== this.id);
+          if (enemies.length === 0) {
+            this.action = "idle";
+            return;
+          }
+
+          enemies.sort((a, b) => Math.hypot(a.x - this.x, a.y - this.y) - Math.hypot(b.x - this.x, b.y - this.y));
+          const target = Math.random() < 0.7 ? enemies[0] : enemies[Math.floor(Math.random() * enemies.length)];
+          this.targetId = target.id;
+
+          const dist = Math.hypot(target.x - this.x, target.y - this.y);
+          const roll = Math.random();
+
+          if (this.z === 0 && (roll < 0.14 || (state.chaosEvent?.type === "bouncy" && roll < 0.34))) {
+            this.doJump();
+          } else if (dist < 68 && this.attackCooldown <= 0) {
+            if (roll < 0.62) {
+              this.startAttack("light");
+            } else {
+              this.startAttack("heavy");
+            }
+          } else if (roll < 0.22) {
+            this.action = "dash";
+            const dashAng = Math.atan2(target.y - this.y, target.x - this.x) + (Math.random() - 0.5) * 1.1;
+            const boost = state.chaosEvent?.type === "speed" ? 16 : 12;
+            this.vx += Math.cos(dashAng) * boost;
+            this.vy += Math.sin(dashAng) * boost;
+            sfx.play("slip");
+          } else if (roll < 0.5) {
+            this.action = "strafe";
+            this.strafeDir = Math.random() < 0.5 ? 1 : -1;
+          } else {
+            this.action = "pursue";
+          }
+        }
+
+        doJump() {
+          if (this.z > 0) return;
+          this.vz = state.chaosEvent?.type === "bouncy" ? 13.5 : 10.5;
+          const ang = Math.random() * Math.PI * 2;
+          this.vx += Math.cos(ang) * 4.5;
+          this.vy += Math.sin(ang) * 4.5;
+          sfx.play("boing");
+        }
+
+        startAttack(type) {
+          this.attackType = type;
+          this.attackTimer = type === "heavy" ? 0.3 : 0.18;
+          this.attackCooldown = type === "heavy" ? 0.75 : 0.4;
+          this.hasHitThisSwing = false;
+        }
+
+        update(dt, fighters, arena) {
+          if (this.speechTimer > 0) this.speechTimer -= dt;
+          if (this.hitFlash > 0) this.hitFlash -= dt;
+
+          if (!this.alive) {
+            this.koSpin += dt * 4;
+            return;
+          }
+
+          if (this.attackCooldown > 0) this.attackCooldown -= dt;
+
+          this.decisionTimer -= dt;
+          if (this.decisionTimer <= 0) {
+            this.pickNewDecision(fighters);
+          }
+
+          this.stuckCheckTimer -= dt;
+          if (this.stuckCheckTimer <= 0) {
+            const moved = Math.hypot(this.x - this.lastCheckX, this.y - this.lastCheckY);
+            if (moved < 10 && state.phase === "fighting") {
+              const toCenter = Math.atan2(WORLD_H / 2 - this.y, WORLD_W / 2 - this.x);
+              this.vx += Math.cos(toCenter) * 8;
+              this.vy += Math.sin(toCenter) * 8;
+              if (this.z === 0) this.doJump();
+            }
+            this.lastCheckX = this.x;
+            this.lastCheckY = this.y;
+            this.stuckCheckTimer = 0.85;
+          }
+
+          const target = fighters.find(f => f.id === this.targetId && f.alive);
+          const speedMult = state.chaosEvent?.type === "speed" ? 1.55 : 1.0;
+          const accel = (arena.id === "ice" ? 0.42 : 0.78) * speedMult;
+
+          if (target) {
+            const dx = target.x - this.x;
+            const dy = target.y - this.y;
+            const desiredAngle = Math.atan2(dy, dx);
+            this.angle = desiredAngle;
+
+            if (this.action === "pursue") {
+              this.vx += Math.cos(desiredAngle) * accel;
+              this.vy += Math.sin(desiredAngle) * accel;
+            } else if (this.action === "strafe") {
+              const strafeAng = desiredAngle + (Math.PI / 2) * this.strafeDir;
+              this.vx += Math.cos(strafeAng) * accel * 0.9;
+              this.vy += Math.sin(strafeAng) * accel * 0.9;
+            }
+          }
+
+          if (this.attackTimer > 0) {
+            this.attackTimer -= dt;
+            if (!this.hasHitThisSwing && this.attackTimer < (this.attackType === "heavy" ? 0.14 : 0.1)) {
+              this.hasHitThisSwing = true;
+              this.performHitCheck(fighters);
+            }
+          }
+
+          if (this.z > 0 || this.vz !== 0) {
+            this.z += this.vz * (dt * 60) * 0.55;
+            this.vz -= 0.55 * (dt * 60);
+            if (this.z <= 0) {
+              this.z = 0;
+              this.vz = 0;
+              spawnShockwave(this.x, this.y, this.color, 92);
+              fighters.forEach(other => {
+                if (!other.alive || other.id === this.id) return;
+                const d = Math.hypot(other.x - this.x, other.y - this.y);
+                if (d < 92 && d > 0.1) {
+                  const push = ((92 - d) / 92) * 8.5;
+                  other.vx += ((other.x - this.x) / d) * push;
+                  other.vy += ((other.y - this.y) / d) * push;
+                }
+              });
+            }
+          }
+
+          const step = dt * 60;
+          this.x += this.vx * step;
+          this.y += this.vy * step;
+
+          const friction = state.chaosEvent?.type === "slippery" ? 0.96 : arena.friction;
+          this.vx *= Math.pow(friction, step);
+          this.vy *= Math.pow(friction, step);
+
+          const speed = Math.hypot(this.vx, this.vy);
+          if (speed > 0.4) {
+            this.walkPhase += speed * 0.08 * step;
+          }
+
+          const minX = ARENA_MARGIN + this.radius;
+          const maxX = WORLD_W - ARENA_MARGIN - this.radius;
+          const minY = ARENA_MARGIN + this.radius;
+          const maxY = WORLD_H - ARENA_MARGIN - this.radius;
+          const wallBounce = arena.id === "wrestling" ? 1.05 : 0.75;
+
+          let hitHazard = false;
+          if (this.x < minX) { this.x = minX; this.vx = Math.abs(this.vx) * wallBounce + 2; hitHazard = true; }
+          if (this.x > maxX) { this.x = maxX; this.vx = -Math.abs(this.vx) * wallBounce - 2; hitHazard = true; }
+          if (this.y < minY) { this.y = minY; this.vy = Math.abs(this.vy) * wallBounce + 2; hitHazard = true; }
+          if (this.y > maxY) { this.y = maxY; this.vy = -Math.abs(this.vy) * wallBounce - 2; hitHazard = true; }
+
+          if (hitHazard && arena.id === "volcano" && this.z < 10) {
+            this.takeDamage(6, null, "🔥");
+          }
+          if (hitHazard && arena.id === "ice" && Math.random() < 0.35) {
+            sfx.play("slip");
+          }
+
+          arena.pillars.forEach(p => {
+            const dx = this.x - p.x;
+            const dy = this.y - p.y;
+            const dist = Math.hypot(dx, dy);
+            const minD = this.radius + p.r;
+            if (dist < minD && dist > 0.01) {
+              const nx = dx / dist;
+              const ny = dy / dist;
+              this.x = p.x + nx * minD;
+              this.y = p.y + ny * minD;
+              this.vx += nx * 3;
+              this.vy += ny * 3;
+            }
+          });
+        }
+
+        performHitCheck(fighters) {
+          const isHeavy = this.attackType === "heavy";
+          const range = isHeavy ? 64 : 52;
+          const dmgMult = state.chaosEvent?.type === "heavy" ? 1.65 : 1.0;
+          const damage = (isHeavy ? 18 : 9) * dmgMult;
+          const knockback = isHeavy ? 14.5 : 7.5;
+
+          fighters.forEach(other => {
+            if (!other.alive || other.id === this.id) return;
+            const dx = other.x - this.x;
+            const dy = other.y - this.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist <= range + other.radius && Math.abs(other.z - this.z) < 28) {
+              const ang = Math.atan2(dy, dx);
+              other.vx += Math.cos(ang) * knockback;
+              other.vy += Math.sin(ang) * knockback;
+              other.takeDamage(damage, this, isHeavy ? "😵‍💫" : null);
+
+              spawnHitParticles((this.x + other.x) / 2, (this.y + other.y) / 2, isHeavy ? "#fde047" : "#ffffff", isHeavy ? 14 : 7);
+              if (isHeavy) {
+                sfx.play("bonk");
+                state.screenShake = Math.max(state.screenShake, 9);
+                if (Math.random() < 0.45) {
+                  fetchLagashLine(`${this.name} ضرب ${other.name} ضربة قوية جداً`, this);
+                }
+              }
+            }
+          });
+        }
+
+        takeDamage(amount, attacker, emoji = null) {
+          if (!this.alive) return;
+          this.hp = Math.max(0, this.hp - amount);
+          this.hitFlash = 0.14;
+          if (emoji) spawnEmoji(this, emoji);
+
+          if (this.hp <= 0) {
+            this.alive = false;
+            spawnEmoji(this, "💀");
+            spawnShockwave(this.x, this.y, this.color, 110);
+            sfx.play("trombone");
+            sfx.play("vine");
+            state.screenShake = 14;
+            if (attacker && Math.random() < 0.7) {
+              fetchLagashLine(`${attacker.name} أسقط ${this.name} بالضربة القاضية!`, attacker);
+            }
+          }
+        }
+      }
+
+      const fighters = FIGHTER_PROFILES.map(p => new Fighter(p));
+
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+
+      function resizeCanvas() {
+        const wrap = document.getElementById("arenaWrap");
+        const w = wrap.clientWidth - 16;
+        const h = wrap.clientHeight - 16;
+        const scale = Math.min(w / WORLD_W, h / WORLD_H);
+        canvas.width = WORLD_W;
+        canvas.height = WORLD_H;
+        canvas.style.width = Math.max(280, Math.floor(WORLD_W * scale)) + "px";
+        canvas.style.height = Math.max(180, Math.floor(WORLD_H * scale)) + "px";
+      }
+
+      function drawArena(arena, nowSec) {
+        ctx.save();
+        if (arena.id === "wrestling") {
+          ctx.fillStyle = "#1e293b";
+          ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+          ctx.fillStyle = "#e2e8f0";
+          ctx.fillRect(ARENA_MARGIN, ARENA_MARGIN, WORLD_W - ARENA_MARGIN * 2, WORLD_H - ARENA_MARGIN * 2);
+          ctx.strokeStyle = "#cbd5e1";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(WORLD_W / 2, WORLD_H / 2, 85, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = "rgba(59, 130, 246, 0.14)";
+          ctx.fill();
+
+          const ropeColors = ["#ef4444", "#ffffff", "#3b82f6"];
+          ropeColors.forEach((col, i) => {
+            const pad = ARENA_MARGIN - i * 6;
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 4;
+            ctx.strokeRect(pad, pad, WORLD_W - pad * 2, WORLD_H - pad * 2);
+          });
+
+          const corners = [
+            [ARENA_MARGIN, ARENA_MARGIN, "#ef4444"],
+            [WORLD_W - ARENA_MARGIN, ARENA_MARGIN, "#3b82f6"],
+            [ARENA_MARGIN, WORLD_H - ARENA_MARGIN, "#22c55e"],
+            [WORLD_W - ARENA_MARGIN, WORLD_H - ARENA_MARGIN, "#eab308"]
+          ];
+          corners.forEach(([cx, cy, col]) => {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#0f172a";
+            ctx.lineWidth = 3;
+            ctx.stroke();
+          });
+        } else if (arena.id === "volcano") {
+          const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3);
+          const grad = ctx.createRadialGradient(WORLD_W / 2, WORLD_H / 2, 200, WORLD_W / 2, WORLD_H / 2, 560);
+          grad.addColorStop(0, "#7c2d12");
+          grad.addColorStop(1, pulse > 0.5 ? "#ea580c" : "#dc2626");
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+          for (let i = 0; i < 16; i++) {
+            const bx = (i * 97 + nowSec * 12) % WORLD_W;
+            const by = (i * 53) % WORLD_H;
+            ctx.fillStyle = "rgba(253, 224, 71, 0.35)";
+            ctx.beginPath();
+            ctx.arc(bx, by, 6 + Math.sin(nowSec * 4 + i) * 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.fillStyle = "#292524";
+          ctx.fillRect(ARENA_MARGIN, ARENA_MARGIN, WORLD_W - ARENA_MARGIN * 2, WORLD_H - ARENA_MARGIN * 2);
+          ctx.strokeStyle = "#f97316";
+          ctx.lineWidth = 5;
+          ctx.strokeRect(ARENA_MARGIN, ARENA_MARGIN, WORLD_W - ARENA_MARGIN * 2, WORLD_H - ARENA_MARGIN * 2);
+
+          ctx.strokeStyle = "rgba(251, 146, 60, 0.35)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(200, 180); ctx.lineTo(350, 260); ctx.lineTo(320, 380);
+          ctx.moveTo(760, 420); ctx.lineTo(600, 340); ctx.lineTo(650, 200);
+          ctx.stroke();
+        } else if (arena.id === "ice") {
+          ctx.fillStyle = "#cbd5e1";
+          ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+          const iceGrad = ctx.createLinearGradient(0, 0, WORLD_W, WORLD_H);
+          iceGrad.addColorStop(0, "#bae6fd");
+          iceGrad.addColorStop(0.5, "#e0f2fe");
+          iceGrad.addColorStop(1, "#7dd3fc");
+          ctx.fillStyle = iceGrad;
+          ctx.fillRect(ARENA_MARGIN, ARENA_MARGIN, WORLD_W - ARENA_MARGIN * 2, WORLD_H - ARENA_MARGIN * 2);
+
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 5;
+          ctx.strokeRect(ARENA_MARGIN, ARENA_MARGIN, WORLD_W - ARENA_MARGIN * 2, WORLD_H - ARENA_MARGIN * 2);
+
+          ctx.strokeStyle = "rgba(255,255,255,0.75)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(WORLD_W / 2, WORLD_H / 2, 90, 0, Math.PI * 2);
+          ctx.moveTo(160, 140); ctx.lineTo(240, 210); ctx.lineTo(200, 290);
+          ctx.moveTo(780, 460); ctx.lineTo(680, 390);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = "#0ea5e9";
+          ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+          ctx.fillStyle = "#fef08a";
+          ctx.fillRect(ARENA_MARGIN - 8, ARENA_MARGIN - 8, WORLD_W - (ARENA_MARGIN - 8) * 2, WORLD_H - (ARENA_MARGIN - 8) * 2);
+          ctx.fillStyle = "#f59e0b";
+          ctx.fillRect(ARENA_MARGIN, ARENA_MARGIN, WORLD_W - ARENA_MARGIN * 2, WORLD_H - ARENA_MARGIN * 2);
+          ctx.fillStyle = "#fde68a";
+          ctx.fillRect(ARENA_MARGIN + 6, ARENA_MARGIN + 6, WORLD_W - (ARENA_MARGIN + 6) * 2, WORLD_H - (ARENA_MARGIN + 6) * 2);
+
+          arena.pillars.forEach(p => {
+            ctx.fillStyle = "rgba(0,0,0,0.22)";
+            ctx.beginPath();
+            ctx.arc(p.x + 5, p.y + 6, p.r, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#78716c";
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#44403c";
+            ctx.lineWidth = 4;
+            ctx.stroke();
+          });
+        }
+        ctx.restore();
+      }
+
+      function drawFighter(f) {
+        const heightScale = 1 + f.z * 0.012;
+        const shadowScale = Math.max(0.45, 1 - f.z * 0.008);
+
+        ctx.save();
+        ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+        ctx.beginPath();
+        ctx.ellipse(f.x, f.y + 12, f.radius * shadowScale, f.radius * 0.55 * shadowScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(f.x, f.y - f.z * 0.9);
+        ctx.scale(heightScale, heightScale);
+
+        if (!f.alive) {
+          ctx.globalAlpha = 0.52;
+          ctx.rotate(f.koSpin);
+        } else {
+          ctx.rotate(f.angle);
+        }
+
+        const legSwing = Math.sin(f.walkPhase) * 7;
+        ctx.fillStyle = "#1e293b";
+        ctx.beginPath();
+        ctx.ellipse(legSwing, -11, 7, 5, 0, 0, Math.PI * 2);
+        ctx.ellipse(-legSwing, 11, 7, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = f.hitFlash > 0 ? "#ffffff" : f.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, f.radius - 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = f.dark;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        const punchExtend = f.attackTimer > 0 ? (f.attackType === "heavy" ? 20 : 14) : 0;
+        const leftArmX = 12 + punchExtend;
+        const rightArmX = 12 + (f.attackType === "heavy" ? punchExtend : 0);
+
+        ctx.fillStyle = "#fed7aa";
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(leftArmX, -15, f.attackType === "heavy" && f.attackTimer > 0 ? 9 : 7, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(rightArmX, 15, f.attackType === "heavy" && f.attackTimer > 0 ? 9 : 7, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = "#fed7aa";
+        ctx.beginPath();
+        ctx.arc(2, 0, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#7c2d12";
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.arc(9, -4, 2, 0, Math.PI * 2);
+        ctx.arc(9, 4, 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = f.hair;
+        if (f.style === "headband") {
+          ctx.fillStyle = f.color;
+          ctx.fillRect(-6, -11, 6, 22);
+        } else if (f.style === "spiky") {
+          ctx.beginPath();
+          ctx.arc(-3, 0, 11, Math.PI * 0.6, Math.PI * 1.4);
+          ctx.fill();
+        } else if (f.style === "mohawk") {
+          ctx.fillRect(-10, -3, 14, 6);
+        } else {
+          ctx.beginPath();
+          ctx.arc(-4, 0, 10, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+
+        if (f.alive) {
+          const barW = 44;
+          const bx = f.x - barW / 2;
+          const by = f.y - f.z * 0.9 - 35;
+          ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+          ctx.fillRect(bx - 1, by - 1, barW + 2, 7);
+          ctx.fillStyle = f.color;
+          ctx.fillRect(bx, by, barW * (f.hp / f.maxHp), 5);
+        }
+      }
+
+      function wrapLines(text, maxWidth) {
+        const words = text.split(/\s+/);
+        const lines = [];
+        let cur = "";
+        for (const w of words) {
+          const test = cur ? cur + " " + w : w;
+          if (ctx.measureText(test).width > maxWidth && cur) {
+            lines.push(cur);
+            cur = w;
+          } else {
+            cur = test;
+          }
+        }
+        if (cur) lines.push(cur);
+        return lines.slice(0, 2);
+      }
+
+      function drawSpeechBubble(f) {
+        if (!f.speech || f.speechTimer <= 0) return;
+        ctx.save();
+        ctx.font = "800 18px 'Segoe UI', Tahoma, sans-serif";
+        const maxTextW = 290;
+        const lines = wrapLines(f.speech, maxTextW);
+        const longest = Math.max(...lines.map(l => ctx.measureText(l).width));
+        const padX = 16;
+        const padY = 10;
+        const lineH = 24;
+        const boxW = Math.max(96, Math.min(330, longest + padX * 2));
+        const boxH = lines.length * lineH + padY * 2;
+
+        let bx = f.x - boxW / 2;
+        let by = f.y - f.z * 0.9 - 46 - boxH;
+        bx = Math.max(10, Math.min(WORLD_W - boxW - 10, bx));
+        by = Math.max(10, by);
+
+        ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 4;
+
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = f.color;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        if (ctx.roundRect) {
+          ctx.roundRect(bx, by, boxW, boxH, 14);
+        } else {
+          ctx.rect(bx, by, boxW, boxH);
+        }
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+        ctx.stroke();
+
+        // Pointer triangle
+        const px = Math.max(bx + 16, Math.min(bx + boxW - 16, f.x));
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.moveTo(px - 7, by + boxH - 1);
+        ctx.lineTo(px + 7, by + boxH - 1);
+        ctx.lineTo(px, by + boxH + 8);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#0f172a";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        lines.forEach((line, idx) => {
+          const ly = by + padY + lineH * idx + lineH / 2;
+          ctx.fillText(line, bx + boxW / 2, ly, boxW - 16);
+        });
+        ctx.restore();
+      }
+
+      // =========================================================
+      // ZERO-THRASH HUD (BUILD ONCE, UPDATE ON CHANGE)
+      // =========================================================
+      const scoreboardEl = document.getElementById("scoreboard");
+      const roundLabelEl = document.getElementById("roundLabel");
+      const roundTimerEl = document.getElementById("roundTimer");
+      const arenaNameEl = document.getElementById("arenaName");
+      const arenaTimerEl = document.getElementById("arenaTimer");
+      const chaosBadgeEl = document.getElementById("chaosBadge");
+      const roundBannerEl = document.getElementById("roundBanner");
+      const bannerTitleEl = document.getElementById("bannerTitle");
+      const bannerSubEl = document.getElementById("bannerSub");
+
+      const hudRefs = [];
+      let lastRoundText = "";
+      let lastRoundTimerText = "";
+      let lastArenaNameText = "";
+      let lastArenaTimerText = "";
+      let lastChaosLabel = "";
+
+      function initHud() {
+        scoreboardEl.innerHTML = "";
+        hudRefs.length = 0;
+        fighters.forEach(f => {
+          const card = document.createElement("div");
+          card.className = "player-card";
+          card.innerHTML = `
+            <div class="pc-top">
+              <span class="pc-name">
+                <span class="dot" style="color:${f.color};background:${f.color}"></span>
+                <span class="pc-name-text">${f.name}</span>
+              </span>
+              <span class="pc-score">👑 0</span>
+            </div>
+            <div class="hp-track">
+              <div class="hp-fill" style="width:100%;background:${f.color}"></div>
+            </div>
+          `;
+          scoreboardEl.appendChild(card);
+          hudRefs.push({
+            card,
+            nameEl: card.querySelector(".pc-name-text"),
+            scoreEl: card.querySelector(".pc-score"),
+            hpEl: card.querySelector(".hp-fill"),
+            lastHp: 100,
+            lastWins: 0,
+            lastAlive: true,
+            lastName: f.name
+          });
+        });
+      }
+
+      function showBanner(title, sub, durationMs = 2400) {
+        bannerTitleEl.textContent = title;
+        bannerSubEl.textContent = sub;
+        roundBannerEl.classList.add("show");
+        setTimeout(() => {
+          roundBannerEl.classList.remove("show");
+        }, durationMs);
+      }
+
+      function formatTime(sec) {
+        const s = Math.max(0, Math.ceil(sec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+      }
+
+      function updateHud() {
+        for (let i = 0; i < fighters.length; i++) {
+          const f = fighters[i];
+          const ref = hudRefs[i];
+          if (!ref) continue;
+          const hpInt = Math.round(Math.max(0, f.hp));
+          if (hpInt !== ref.lastHp) {
+            ref.hpEl.style.width = hpInt + "%";
+            ref.lastHp = hpInt;
+          }
+          if (f.wins !== ref.lastWins) {
+            ref.scoreEl.textContent = `👑 ${f.wins}`;
+            ref.lastWins = f.wins;
+          }
+          if (f.alive !== ref.lastAlive) {
+            ref.card.classList.toggle("ko", !f.alive);
+            ref.lastAlive = f.alive;
+          }
+          if (f.name !== ref.lastName) {
+            ref.nameEl.textContent = f.name;
+            ref.lastName = f.name;
+          }
+        }
+
+        const rText = `الجولة ${state.round}`;
+        if (rText !== lastRoundText) {
+          roundLabelEl.textContent = rText;
+          lastRoundText = rText;
+        }
+        const rtText = formatTime(state.roundTimer);
+        if (rtText !== lastRoundTimerText) {
+          roundTimerEl.textContent = rtText;
+          lastRoundTimerText = rtText;
+        }
+        const anText = ARENAS[state.arenaIndex].name;
+        if (anText !== lastArenaNameText) {
+          arenaNameEl.textContent = anText;
+          lastArenaNameText = anText;
+        }
+        const atText = formatTime(state.arenaTimer);
+        if (atText !== lastArenaTimerText) {
+          arenaTimerEl.textContent = atText;
+          lastArenaTimerText = atText;
+        }
+        const cLabel = state.chaosEvent ? state.chaosEvent.label : "";
+        if (cLabel !== lastChaosLabel) {
+          if (cLabel) {
+            chaosBadgeEl.textContent = cLabel;
+            chaosBadgeEl.classList.add("active");
+          } else {
+            chaosBadgeEl.classList.remove("active");
+          }
+          lastChaosLabel = cLabel;
+        }
+      }
+
+      function switchArena(nextIdx = null) {
+        state.arenaIndex = nextIdx !== null ? nextIdx : (state.arenaIndex + 1) % ARENAS.length;
+        state.arenaTimer = ARENA_DURATION;
+        sfx.play("vine");
+        showBanner("🏟️ حلبة جديدة!", ARENAS[state.arenaIndex].name, 2200);
+      }
+
+      function triggerChaosEvent() {
+        const pick = FALLBACK_CHAOS[Math.floor(Math.random() * FALLBACK_CHAOS.length)];
+        state.chaosEvent = pick;
+        state.chaosTimer = 10;
+        sfx.play("vine");
+        const randomFighter = fighters.find(f => f.alive) || fighters[0];
+        if (randomFighter) {
+          fetchLagashLine(`بدأ حدث فوضوي في الحلبة: ${pick.label}`, randomFighter);
+        }
+      }
+
+      function endRound(winner) {
+        state.phase = "roundOver";
+        state.phaseTimer = 3.2;
+        if (winner) {
+          winner.wins += 1;
+          spawnEmoji(winner, "👑");
+          spawnConfetti(winner.x, winner.y);
+          sfx.play("airhorn");
+          showBanner(`🏆 الفائز: ${winner.name}!`, `النقاط: ${winner.wins} — جولة جديدة خلال لحظات...`, 2900);
+          fetchLagashLine(`${winner.name} فاز بالجولة وأصبح الملك!`, winner);
+        } else {
+          showBanner("🤝 تعادل!", "جولة جديدة تبدأ الآن...", 2600);
+        }
+      }
+
+      function startNextRound() {
+        state.round += 1;
+        state.roundTimer = ROUND_DURATION;
+        state.phase = "fighting";
+        state.chaosEvent = null;
+        fighters.forEach(f => f.resetForRound());
+        showBanner(`🥊 الجولة ${state.round}`, "قاتلوا!", 1400);
+      }
+
+      function resolveFighterCollisions() {
+        for (let i = 0; i < fighters.length; i++) {
+          for (let j = i + 1; j < fighters.length; j++) {
+            const a = fighters[i];
+            const b = fighters[j];
+            if (!a.alive || !b.alive) continue;
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const dist = Math.hypot(dx, dy);
+            const minD = a.radius + b.radius;
+            if (dist < minD && dist > 0.01) {
+              const overlap = (minD - dist) * 0.5;
+              const nx = dx / dist;
+              const ny = dy / dist;
+              a.x -= nx * overlap;
+              a.y -= ny * overlap;
+              b.x += nx * overlap;
+              b.y += ny * overlap;
+            }
+          }
+        }
+      }
+
+      function gameLoop(ts) {
+        if (!state.lastTime) state.lastTime = ts;
+        const dt = Math.min(0.05, (ts - state.lastTime) / 1000);
+        state.lastTime = ts;
+
+        const arena = ARENAS[state.arenaIndex];
+
+        state.arenaTimer -= dt;
+        if (state.arenaTimer <= 0) {
+          switchArena();
+        }
+
+        if (state.chaosEvent) {
+          state.chaosTimer -= dt;
+          if (state.chaosTimer <= 0) state.chaosEvent = null;
+        } else if (state.phase === "fighting" && Math.random() < dt * 0.025) {
+          triggerChaosEvent();
+        }
+
+        if (state.phase === "fighting") {
+          state.roundTimer -= dt;
+          state.ambientAiTimer -= dt;
+          if (state.ambientAiTimer <= 0) {
+            state.ambientAiTimer = 6 + Math.random() * 4;
+            const aliveList = fighters.filter(f => f.alive);
+            if (aliveList.length > 0) {
+              const speaker = aliveList[Math.floor(Math.random() * aliveList.length)];
+              fetchLagashLine(`${speaker.name} يتحدّى خصومه أثناء القتال في ${arena.name}`, speaker);
+            }
+          }
+
+          fighters.forEach(f => f.update(dt, fighters, arena));
+          resolveFighterCollisions();
+
+          const alive = fighters.filter(f => f.alive);
+          if (alive.length <= 1) {
+            endRound(alive[0] || null);
+          } else if (state.roundTimer <= 0) {
+            alive.sort((a, b) => b.hp - a.hp);
+            endRound(alive[0]);
+          }
+        } else {
+          state.phaseTimer -= dt;
+          fighters.forEach(f => f.update(dt, fighters, arena));
+          if (state.phaseTimer <= 0) {
+            startNextRound();
+          }
+        }
+
+        if (state.screenShake > 0) {
+          state.screenShake = Math.max(0, state.screenShake - dt * 28);
+        }
+
+        ctx.save();
+        if (state.screenShake > 0) {
+          ctx.translate((Math.random() - 0.5) * state.screenShake, (Math.random() - 0.5) * state.screenShake);
+        }
+
+        drawArena(arena, ts / 1000);
+
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          const sw = shockwaves[i];
+          sw.r += dt * 260;
+          sw.alpha -= dt * 2.1;
+          if (sw.alpha <= 0 || sw.r >= sw.maxR) {
+            shockwaves.splice(i, 1);
+          } else {
+            ctx.save();
+            ctx.strokeStyle = sw.color;
+            ctx.globalAlpha = sw.alpha;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        const drawOrder = [...fighters].sort((a, b) => (a.alive === b.alive ? a.y - b.y : a.alive ? 1 : -1));
+        drawOrder.forEach(drawFighter);
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.life -= dt;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+          } else {
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        for (let i = confetti.length - 1; i >= 0; i--) {
+          const c = confetti[i];
+          c.x += c.vx;
+          c.y += c.vy;
+          c.vy += 0.14;
+          c.rot += c.vRot;
+          c.life -= dt;
+          if (c.life <= 0) {
+            confetti.splice(i, 1);
+          } else {
+            ctx.save();
+            ctx.translate(c.x, c.y);
+            ctx.rotate(c.rot);
+            ctx.fillStyle = c.color;
+            ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+            ctx.restore();
+          }
+        }
+
+        for (let i = floatingEmojis.length - 1; i >= 0; i--) {
+          const fe = floatingEmojis[i];
+          fe.y += fe.vy * dt;
+          fe.x = fe.fighter.x;
+          fe.life -= dt;
+          if (fe.life <= 0) {
+            floatingEmojis.splice(i, 1);
+          } else {
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, fe.life / 0.4);
+            ctx.font = "26px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(fe.emoji, fe.x, fe.y);
+            ctx.restore();
+          }
+        }
+
+        fighters.forEach(drawSpeechBubble);
+
+        ctx.restore();
+
+        updateHud();
+        requestAnimationFrame(gameLoop);
+      }
+
+      const soundToggleBtn = document.getElementById("soundToggleBtn");
+      const modalSoundToggleBtn = document.getElementById("modalSoundToggleBtn");
+      const settingsModal = document.getElementById("settingsModal");
+      const apiKeyInput = document.getElementById("apiKeyInput");
+      const modelSelect = document.getElementById("modelSelect");
+      const apiStatus = document.getElementById("apiStatus");
+      const aiOnlyToggleBtn = document.getElementById("aiOnlyToggleBtn");
+      const namesStatus = document.getElementById("namesStatus");
+      const nameInputs = [
+        document.getElementById("nameInput0"),
+        document.getElementById("nameInput1"),
+        document.getElementById("nameInput2"),
+        document.getElementById("nameInput3")
+      ];
+
+      function syncSoundUI() {
+        soundToggleBtn.textContent = state.soundEnabled ? "🔊" : "🔇";
+        modalSoundToggleBtn.textContent = state.soundEnabled ? "الصوت: مفعل 🔊" : "الصوت: مكتوم 🔇";
+      }
+
+      function syncAiOnlyUI() {
+        if (state.aiOnly) {
+          aiOnlyToggleBtn.textContent = "مفعل (AI فقط) ✅";
+          aiOnlyToggleBtn.className = "btn btn-active";
+        } else {
+          aiOnlyToggleBtn.textContent = "معطل (يستخدم المدمج عند الانقطاع)";
+          aiOnlyToggleBtn.className = "btn btn-secondary";
+        }
+      }
+
+      function toggleSound() {
+        state.soundEnabled = !state.soundEnabled;
+        storage.set("brawler_sound", state.soundEnabled ? "1" : "0");
+        syncSoundUI();
+        if (state.soundEnabled) sfx.play("boing");
+      }
+
+      function toggleCleanMode() {
+        state.cleanMode = !state.cleanMode;
+        document.body.classList.toggle("clean-mode", state.cleanMode);
+      }
+
+      soundToggleBtn.addEventListener("click", toggleSound);
+      modalSoundToggleBtn.addEventListener("click", toggleSound);
+      document.getElementById("cleanModeBtn").addEventListener("click", toggleCleanMode);
+      document.getElementById("cleanExitBtn").addEventListener("click", toggleCleanMode);
+
+      aiOnlyToggleBtn.addEventListener("click", () => {
+        state.aiOnly = !state.aiOnly;
+        storage.set("lagash_ai_only", state.aiOnly ? "1" : "0");
+        syncAiOnlyUI();
+      });
+
+      document.getElementById("settingsBtn").addEventListener("click", () => {
+        apiKeyInput.value = state.apiKey;
+        modelSelect.value = state.model;
+        fighters.forEach((f, i) => {
+          nameInputs[i].value = f.name;
+        });
+        syncAiOnlyUI();
+        namesStatus.textContent = "";
+        settingsModal.classList.add("open");
+      });
+
+      document.getElementById("closeSettingsBtn").addEventListener("click", () => {
+        settingsModal.classList.remove("open");
+      });
+
+      settingsModal.addEventListener("click", e => {
+        if (e.target === settingsModal) settingsModal.classList.remove("open");
+      });
+
+      document.getElementById("saveApiBtn").addEventListener("click", () => {
+        state.apiKey = apiKeyInput.value.trim();
+        state.model = modelSelect.value;
+        storage.set("lagash_api_key", state.apiKey);
+        storage.set("lagash_model", state.model);
+        apiStatus.className = "status-text ok";
+        apiStatus.textContent = "✅ تم حفظ إعدادات Lagash AI محلياً.";
+      });
+
+      document.getElementById("testApiBtn").addEventListener("click", async () => {
+        state.apiKey = apiKeyInput.value.trim();
+        state.model = modelSelect.value;
+        storage.set("lagash_api_key", state.apiKey);
+        storage.set("lagash_model", state.model);
+
+        if (!state.apiKey) {
+          apiStatus.className = "status-text err";
+          apiStatus.textContent = "⚠️ الرجاء إدخال مفتاح Lagash AI API أولاً.";
+          return;
+        }
+        apiStatus.className = "status-text";
+        apiStatus.textContent = "⏳ جاري اختبار الاتصال بـ Lagash AI...";
+        const res = await fetchLagashLine("قل مرحبا بالجمهور بجملة عراقية قصيرة مضحكة", fighters[0]);
+        if (res.ok && res.text) {
+          apiStatus.className = "status-text ok";
+          apiStatus.textContent = `✅ نجح الاتصال! الرد: "${res.text}"`;
+        } else {
+          apiStatus.className = "status-text err";
+          apiStatus.textContent = `❌ تعذر الاتصال (${res.error || "خطأ"}) — تأكد من المفتاح أو الموديل.`;
+        }
+      });
+
+      document.getElementById("saveNamesBtn").addEventListener("click", () => {
+        const updated = nameInputs.map((inp, i) => inp.value.trim() || DEFAULT_NAMES[i]);
+        updated.forEach((name, i) => {
+          fighters[i].name = name;
+        });
+        storage.set("brawler_names", JSON.stringify(updated));
+        updateHud();
+        namesStatus.className = "status-text ok";
+        namesStatus.textContent = "✅ تم تحديث أسماء المقاتلين بنجاح!";
+      });
+
+      document.getElementById("resetNamesBtn").addEventListener("click", () => {
+        DEFAULT_NAMES.forEach((name, i) => {
+          fighters[i].name = name;
+          nameInputs[i].value = name;
+        });
+        storage.set("brawler_names", JSON.stringify(DEFAULT_NAMES));
+        updateHud();
+        namesStatus.className = "status-text ok";
+        namesStatus.textContent = "🔄 تم إرجاع الأسماء الافتراضية.";
+      });
+
+      document.getElementById("nextArenaBtn").addEventListener("click", () => switchArena());
+      document.getElementById("triggerChaosBtn").addEventListener("click", () => triggerChaosEvent());
+
+      document.querySelectorAll(".arena-pick").forEach(btn => {
+        btn.addEventListener("click", () => switchArena(Number(btn.dataset.arena)));
+      });
+
+      document.querySelectorAll(".sfx-test").forEach(btn => {
+        btn.addEventListener("click", () => {
+          sfx.ensureCtx();
+          const prev = state.soundEnabled;
+          state.soundEnabled = true;
+          sfx.play(btn.dataset.sfx);
+          state.soundEnabled = prev;
+        });
+      });
+
+      window.addEventListener("resize", resizeCanvas);
+      window.onload = () => {
+        initHud();
+        syncSoundUI();
+        syncAiOnlyUI();
+        resizeCanvas();
+        updateHud();
+        showBanner("🥊 الجولة 1", "القتال التلقائي بدأ!", 1800);
+        requestAnimationFrame(gameLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
